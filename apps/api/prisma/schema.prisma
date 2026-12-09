@@ -1,0 +1,258 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CREATOR
+  BRAND
+  ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  PENDING
+  SUSPENDED
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum CommissionType {
+  PERCENTAGE
+  FIXED
+}
+
+enum TransactionStatus {
+  PENDING
+  MATCHED
+  REVERSED
+  DISPUTED
+}
+
+enum CommissionStatus {
+  ESTIMATED
+  CONFIRMED
+  REVERSED
+  DISPUTED
+}
+
+enum PayoutStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+model User {
+  id               String        @id @default(cuid())
+  firebaseUid      String        @unique
+  email            String        @unique
+  name             String
+  role             UserRole
+  status           AccountStatus @default(ACTIVE)
+  avatarUrl        String?
+  instagramHandle  String?
+  instagramId      String?       @unique
+  youtubeChannelId String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  brandProfile     Brand?
+  affiliateLinks   AffiliateLink[]
+  commissions      Commission[]
+  payouts          Payout[]
+  autoDmConfigs    AutoDmConfig[]
+  notifications    Notification[]
+  supportTickets   SupportTicket[]
+}
+
+model Brand {
+  id                 String         @id @default(cuid())
+  userId             String         @unique
+  companyName        String
+  website            String?
+  description        String?
+  logoUrl            String?
+  verificationStatus ApprovalStatus @default(PENDING)
+  verifiedAt         DateTime?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  products           Product[]
+  commissionRules    CommissionRule[]
+  transactions       Transaction[]
+}
+
+model Product {
+  id             String         @id @default(cuid())
+  brandId        String
+  title          String
+  description    String?
+  price          Decimal        @db.Decimal(12, 2)
+  currency       String         @default("USD")
+  productUrl     String
+  imageUrl       String?
+  category       String?
+  approvalStatus ApprovalStatus @default(PENDING)
+  isActive       Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  brand           Brand            @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  commissionRules CommissionRule[]
+  affiliateLinks  AffiliateLink[]
+}
+
+model CommissionRule {
+  id               String         @id @default(cuid())
+  productId        String
+  brandId          String
+  type             CommissionType @default(PERCENTAGE)
+  rate             Decimal        @db.Decimal(10, 2)
+  cookieWindowDays Int            @default(30)
+  approvalStatus   ApprovalStatus @default(PENDING)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  brand   Brand   @relation(fields: [brandId], references: [id], onDelete: Cascade)
+}
+
+model AffiliateLink {
+  id          String   @id @default(cuid())
+  creatorId   String
+  productId   String
+  shortCode   String   @unique
+  targetUrl   String
+  utmSource   String?
+  utmMedium   String?
+  utmCampaign String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  creator       User           @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  product       Product        @relation(fields: [productId], references: [id], onDelete: Cascade)
+  clickLogs     ClickLog[]
+  transactions  Transaction[]
+  autoDmConfigs AutoDmConfig[]
+}
+
+model ClickLog {
+  id              String   @id @default(cuid())
+  affiliateLinkId String
+  ipHash          String?
+  userAgent       String?
+  referer         String?
+  country         String?
+  clickedAt       DateTime @default(now())
+
+  affiliateLink AffiliateLink @relation(fields: [affiliateLinkId], references: [id], onDelete: Cascade)
+
+  @@index([affiliateLinkId, clickedAt])
+}
+
+model Transaction {
+  id              String            @id @default(cuid())
+  brandId         String
+  affiliateLinkId String?
+  externalOrderId String
+  orderAmount     Decimal           @db.Decimal(12, 2)
+  currency        String            @default("USD")
+  status          TransactionStatus @default(PENDING)
+  purchasedAt     DateTime
+  createdAt       DateTime          @default(now())
+
+  brand         Brand          @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  affiliateLink AffiliateLink? @relation(fields: [affiliateLinkId], references: [id], onDelete: SetNull)
+  commission    Commission?
+
+  @@unique([brandId, externalOrderId])
+}
+
+model Commission {
+  id            String           @id @default(cuid())
+  transactionId String           @unique
+  creatorId     String
+  amount        Decimal          @db.Decimal(12, 2)
+  currency      String           @default("USD")
+  status        CommissionStatus @default(ESTIMATED)
+  reviewedBy    String?
+  reviewedAt    DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  creator     User        @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+}
+
+model Payout {
+  id            String       @id @default(cuid())
+  creatorId     String
+  amount        Decimal      @db.Decimal(12, 2)
+  currency      String       @default("USD")
+  status        PayoutStatus @default(PENDING)
+  paymentMethod String
+  referenceId   String?
+  processedBy   String?
+  processedAt   DateTime?
+  createdAt     DateTime     @default(now())
+
+  creator User @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+}
+
+model AutoDmConfig {
+  id               String   @id @default(cuid())
+  creatorId        String
+  affiliateLinkId  String
+  instagramMediaId String
+  mediaCaption     String?
+  triggerKeywords  String[]
+  publicReplyText  String
+  dmTemplateText   String
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  creator       User          @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  affiliateLink AffiliateLink @relation(fields: [affiliateLinkId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  body      String
+  type      String   @default("INFO")
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model SupportTicket {
+  id        String       @id @default(cuid())
+  userId    String
+  subject   String
+  message   String
+  status    TicketStatus @default(OPEN)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}

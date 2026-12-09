@@ -1,0 +1,21 @@
+{
+  "name": "influencer-io",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev:api\" \"npm run dev:web\"",
+    "dev:api": "npm --workspace=apps/api run dev",
+    "dev:web": "npm --workspace=apps/web run dev",
+    "build": "npm --workspace=apps/api run build && npm --workspace=apps/web run build",
+    "db:generate": "npm --workspace=apps/api run db:generate",
+    "db:push": "npm --workspace=apps/api run db:push",
+    "db:migrate": "npm --workspace=apps/api run db:migrate",
+    "lint": "npm --workspace=apps/api run lint && npm --workspace=apps/web run lint"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
