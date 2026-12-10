@@ -29,9 +29,19 @@ Influencer.io/
     │       ├── middleware/
     │       │   ├── auth.ts                 # Firebase token / dev-header verification & requireRole RBAC guard
     │       │   └── errorHandler.ts         # AppError class & centralized Express error middleware
-    │       └── routes/
-    │           ├── health.routes.ts        # GET /api/health (service + DB connectivity check)
-    │           └── auth.routes.ts          # POST /api/auth/register & GET /api/auth/me
+    │       ├── routes/
+    │       │   ├── health.routes.ts        # GET /api/health (service + DB connectivity check)
+    │       │   ├── auth.routes.ts          # POST /api/auth/register & GET /api/auth/me
+    │       │   ├── brand.routes.ts         # Brand profile, product CRUD/import, commission rules, analytics
+    │       │   ├── admin.routes.ts         # Admin brand verification, product & rule approvals
+    │       │   ├── creator.routes.ts       # Creator profile, approved catalog, affiliate links, analytics
+    │       │   ├── automation.routes.ts    # Creator Auto DM CRUD, media fetch, and comment simulator
+    │       │   ├── webhook.routes.ts       # Meta Graph API webhook verification & comment event receiver
+    │       │   └── tracking.routes.ts      # Public GET /r/:shortCode click logger & 302 redirect
+    │       ├── services/
+    │       │   └── metaGraph.service.ts    # Meta Graph API client, signature check, keyword match & DM dispatch
+    │       └── utils/
+    │           └── analytics.ts            # Shared daily click bucketing & timeframe helpers
     └── web/                                # Next.js (App Router) + Tailwind CSS + Firebase Web SDK
         ├── .env.example                    # Frontend environment variable template
         ├── next.config.ts                  # Next.js configuration
@@ -44,9 +54,12 @@ Influencer.io/
             │   └── AuthContext.tsx         # Role-aware auth state (Firebase + local dev session fallback)
             ├── lib/
             │   ├── api.ts                  # Typed fetch client for Express API
+            │   ├── brand.ts                # Brand types, nav config, and status badge helpers
+            │   ├── creator.ts              # Creator types, nav config, and tracking URL helper
             │   └── firebase.ts             # Firebase Web SDK & GoogleAuthProvider setup
             ├── components/
-            │   └── AppShell.tsx            # Shared sidebar/topbar layout for Creator, Brand, Admin
+            │   ├── AppShell.tsx            # Shared sidebar/topbar layout for Creator, Brand, Admin
+            │   └── ClickChart.tsx          # Shared daily click trend bar visualization
             └── app/
                 ├── globals.css             # Global Tailwind styles
                 ├── layout.tsx              # Root layout wrapping AuthProvider
@@ -54,9 +67,27 @@ Influencer.io/
                 ├── login/
                 │   └── page.tsx            # Role-specific login/onboarding page
                 ├── creator/
-                │   └── page.tsx            # Creator App dashboard
+                │   ├── page.tsx            # Creator App dashboard
+                │   ├── profile/
+                │   │   └── page.tsx        # Creator profile & Instagram/YouTube connections
+                │   ├── catalog/
+                │   │   └── page.tsx        # Approved product discovery & link generator
+                │   ├── links/
+                │   │   └── page.tsx        # Affiliate links manager (copy, pause, delete)
+                │   ├── automations/
+                │   │   └── page.tsx        # Auto DM & comment reply studio + simulator
+                │   └── analytics/
+                │       └── page.tsx        # Creator click & referrer analytics
                 ├── brand/
-                │   └── page.tsx            # Brand Web App dashboard
+                │   ├── page.tsx            # Brand Web App dashboard
+                │   ├── verification/
+                │   │   └── page.tsx        # Brand onboarding & verification form
+                │   ├── products/
+                │   │   └── page.tsx        # Product catalog CRUD & bulk JSON import
+                │   ├── commission-rules/
+                │   │   └── page.tsx        # Commission rule configuration & status
+                │   └── analytics/
+                │       └── page.tsx        # Brand product click analytics
                 └── admin/
                     └── page.tsx            # Admin Panel dashboard
 ```
@@ -102,7 +133,15 @@ flowchart LR
 | **Health Check** | `apps/api/src/routes/health.routes.ts` |
 | **Frontend Auth State** | `apps/web/src/context/AuthContext.tsx`, `apps/web/src/lib/firebase.ts` |
 | **Role Selection & Login UI** | `apps/web/src/app/page.tsx`, `apps/web/src/app/login/page.tsx` |
-| **Creator App Shell & Dashboard** | `apps/web/src/app/creator/page.tsx`, `apps/web/src/components/AppShell.tsx` |
-| **Brand Web App Shell & Dashboard** | `apps/web/src/app/brand/page.tsx`, `apps/web/src/components/AppShell.tsx` |
+| **Creator App Shell & Dashboard** | `apps/web/src/app/creator/page.tsx`, `apps/web/src/lib/creator.ts`, `apps/web/src/components/AppShell.tsx` |
+| **Creator Profile & Social Links** | `apps/api/src/routes/creator.routes.ts`, `apps/web/src/app/creator/profile/page.tsx` |
+| **Creator Product Catalog & Links** | `apps/api/src/routes/creator.routes.ts`, `apps/web/src/app/creator/catalog/page.tsx`, `apps/web/src/app/creator/links/page.tsx` |
+| **Tracking Engine & Click Analytics** | `apps/api/src/routes/tracking.routes.ts`, `apps/api/src/utils/analytics.ts`, `apps/web/src/components/ClickChart.tsx`, `apps/web/src/app/creator/analytics/page.tsx`, `apps/web/src/app/brand/analytics/page.tsx` |
+| **Auto DM & Meta Webhook Engine** | `apps/api/src/services/metaGraph.service.ts`, `apps/api/src/routes/automation.routes.ts`, `apps/api/src/routes/webhook.routes.ts`, `apps/web/src/app/creator/automations/page.tsx` |
+| **Brand Web App Shell & Dashboard** | `apps/web/src/app/brand/page.tsx`, `apps/web/src/lib/brand.ts`, `apps/web/src/components/AppShell.tsx` |
+| **Brand Onboarding & Verification** | `apps/api/src/routes/brand.routes.ts`, `apps/web/src/app/brand/verification/page.tsx` |
+| **Brand Products & Bulk Import** | `apps/api/src/routes/brand.routes.ts`, `apps/web/src/app/brand/products/page.tsx` |
+| **Brand Commission Rules** | `apps/api/src/routes/brand.routes.ts`, `apps/web/src/app/brand/commission-rules/page.tsx` |
+| **Admin Brand/Catalog Approvals** | `apps/api/src/routes/admin.routes.ts` |
 | **Admin Panel Shell & Dashboard** | `apps/web/src/app/admin/page.tsx`, `apps/web/src/components/AppShell.tsx` |
 | **Local PostgreSQL Container** | `docker-compose.yml` |

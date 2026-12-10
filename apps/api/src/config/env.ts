@@ -16,6 +16,10 @@ const envSchema = z.object({
     .optional()
     .default("true")
     .transform((v) => v === "true"),
+  PUBLIC_API_URL: z.string().default("http://localhost:4000"),
+  META_WEBHOOK_VERIFY_TOKEN: z.string().default("influencer-io-meta-verify"),
+  META_APP_SECRET: z.string().optional().default(""),
+  META_ACCESS_TOKEN: z.string().optional().default(""),
 });
 
 export const env = envSchema.parse(process.env);

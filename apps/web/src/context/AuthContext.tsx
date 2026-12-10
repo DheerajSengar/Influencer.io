@@ -1,8 +1,9 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { onAuthStateChanged, signInWithPopup, signOut as firebaseSignOut, User as FirebaseUser } from "firebase/auth";
 import { auth, googleProvider, isFirebaseConfigured } from "@/lib/firebase";
+import { apiFetch } from "@/lib/api";
 
 export type UserRole = "CREATOR" | "BRAND" | "ADMIN";
 
@@ -20,8 +21,9 @@ interface AuthContextValue {
   loading: boolean;
   isFirebaseConfigured: boolean;
   signInWithGoogle: (role: UserRole) => Promise<void>;
-  signInDev: (role: UserRole, name?: string) => void;
+  signInDev: (role: UserRole, name?: string, companyName?: string) => Promise<void>;
   signOut: () => Promise<void>;
+  apiRequest: <T>(path: string, options?: RequestInit) => Promise<T>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -66,24 +68,55 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithGoogle = async (role: UserRole) => {
     if (!isFirebaseConfigured || !auth) {
-      signInDev(role);
+      await signInDev(role);
       return;
     }
     localStorage.setItem("influencer_io_pending_role", role);
-    await signInWithPopup(auth, googleProvider);
+    const credential = await signInWithPopup(auth, googleProvider);
+    const token = await credential.user.getIdToken();
+    if (role !== "ADMIN") {
+      await apiFetch("/api/auth/register", {
+        method: "POST",
+        token,
+        body: JSON.stringify({
+          name: credential.user.displayName ?? "User",
+          email: credential.user.email ?? "",
+          role,
+          companyName: role === "BRAND" ? `${credential.user.displayName ?? "Brand"} Co.` : undefined,
+        }),
+      }).catch(() => undefined);
+    }
   };
 
-  const signInDev = (role: UserRole, customName?: string) => {
+  const signInDev = async (role: UserRole, customName?: string, companyName?: string) => {
+    const displayName = customName || `Demo ${role.charAt(0) + role.slice(1).toLowerCase()}`;
     const devUser: PlatformUser = {
       id: `dev-${role.toLowerCase()}`,
       firebaseUid: `dev-${role.toLowerCase()}-uid`,
       email: `${role.toLowerCase()}@influencer.io`,
-      name: customName ?? `Demo ${role.charAt(0) + role.slice(1).toLowerCase()}`,
+      name: displayName,
       role,
       status: "ACTIVE",
     };
     localStorage.setItem(DEV_SESSION_KEY, JSON.stringify(devUser));
     setUser(devUser);
+
+    if (role !== "ADMIN") {
+      await apiFetch("/api/auth/register", {
+        method: "POST",
+        devUser: {
+          uid: devUser.firebaseUid,
+          email: devUser.email,
+          name: devUser.name,
+        },
+        body: JSON.stringify({
+          name: devUser.name,
+          email: devUser.email,
+          role,
+          companyName: role === "BRAND" ? companyName || `${displayName} Brand` : undefined,
+        }),
+      }).catch(() => undefined);
+    }
   };
 
   const signOut = async () => {
@@ -95,6 +128,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   };
 
+  const apiRequest = useCallback(
+    async <T,>(path: string, options: RequestInit = {}): Promise<T> => {
+      if (isFirebaseConfigured && auth?.currentUser) {
+        const token = await auth.currentUser.getIdToken();
+        return apiFetch<T>(path, { ...options, token });
+      }
+
+      if (user) {
+        return apiFetch<T>(path, {
+          ...options,
+          devUser: {
+            uid: user.firebaseUid,
+            email: user.email,
+            name: user.name,
+          },
+        });
+      }
+
+      return apiFetch<T>(path, options);
+    },
+    [user]
+  );
+
   return (
     <AuthContext.Provider
       value={{
@@ -104,6 +160,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signInWithGoogle,
         signInDev,
         signOut,
+        apiRequest,
       }}
     >
       {children}

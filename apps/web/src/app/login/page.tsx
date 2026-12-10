@@ -32,8 +32,8 @@ function LoginContent() {
     }
   };
 
-  const handleDevLogin = () => {
-    signInDev(role, name.trim() || undefined);
+  const handleDevLogin = async () => {
+    await signInDev(role, name.trim() || undefined);
     router.push(ROLE_REDIRECT[role]);
   };
 
