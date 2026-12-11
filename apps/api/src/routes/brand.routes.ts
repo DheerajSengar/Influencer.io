@@ -5,6 +5,7 @@ import { authenticate, requireRole } from "../middleware/auth.js";
 import { AppError } from "../middleware/errorHandler.js";
 import { prisma } from "../config/prisma.js";
 import { bucketClicksByDay, getSinceDate, parseDaysParam } from "../utils/analytics.js";
+import { computeEstimatedCommissionForProduct } from "../utils/commission.js";
 
 export const brandRouter = Router();
 
@@ -317,6 +318,122 @@ brandRouter.get("/analytics", async (req, res, next) => {
       ),
       byProduct: Array.from(byProductMap.values()).sort((a, b) => b.clicks - a.clicks),
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+const saleItemSchema = z.object({
+  externalOrderId: z.string().min(1).max(120),
+  orderAmount: z.coerce.number().positive(),
+  currency: z.string().min(3).max(3).default("USD"),
+  purchasedAt: z.string().datetime().optional(),
+  shortCode: z.string().optional().or(z.literal("")),
+  clickId: z.string().optional().or(z.literal("")),
+});
+
+const uploadSalesSchema = z.object({
+  sales: z.array(saleItemSchema).min(1).max(100),
+});
+
+brandRouter.get("/sales", async (req, res, next) => {
+  try {
+    const brand = await getBrandByUserId(req.user!.id);
+    const transactions = await prisma.transaction.findMany({
+      where: { brandId: brand.id },
+      include: {
+        affiliateLink: {
+          select: {
+            shortCode: true,
+            creator: { select: { name: true, email: true } },
+            product: { select: { title: true } },
+          },
+        },
+        commission: { select: { id: true, amount: true, status: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    res.json({ transactions });
+  } catch (error) {
+    next(error);
+  }
+});
+
+brandRouter.post("/sales/upload", async (req, res, next) => {
+  try {
+    const brand = await getBrandByUserId(req.user!.id);
+    assertBrandApproved(brand.verificationStatus);
+    const { sales } = uploadSalesSchema.parse(req.body);
+
+    const results = [];
+    for (const item of sales) {
+      let matchedLink = null;
+      if (item.clickId) {
+        const click = await prisma.clickLog.findUnique({
+          where: { id: item.clickId },
+          include: { affiliateLink: { include: { product: true } } },
+        });
+        if (click?.affiliateLink.product.brandId === brand.id) {
+          matchedLink = click.affiliateLink;
+        }
+      }
+      if (!matchedLink && item.shortCode) {
+        const link = await prisma.affiliateLink.findUnique({
+          where: { shortCode: item.shortCode },
+          include: { product: true },
+        });
+        if (link?.product.brandId === brand.id) {
+          matchedLink = link;
+        }
+      }
+
+      const tx = await prisma.transaction.upsert({
+        where: {
+          brandId_externalOrderId: {
+            brandId: brand.id,
+            externalOrderId: item.externalOrderId,
+          },
+        },
+        create: {
+          brandId: brand.id,
+          affiliateLinkId: matchedLink?.id ?? null,
+          externalOrderId: item.externalOrderId,
+          orderAmount: item.orderAmount,
+          currency: item.currency.toUpperCase(),
+          status: matchedLink ? "MATCHED" : "PENDING",
+          purchasedAt: item.purchasedAt ? new Date(item.purchasedAt) : new Date(),
+        },
+        update: {
+          affiliateLinkId: matchedLink?.id ?? undefined,
+          orderAmount: item.orderAmount,
+          status: matchedLink ? "MATCHED" : undefined,
+        },
+      });
+
+      if (matchedLink) {
+        const estimatedAmount = await computeEstimatedCommissionForProduct(
+          matchedLink.productId,
+          item.orderAmount
+        );
+        if (estimatedAmount !== null) {
+          await prisma.commission.upsert({
+            where: { transactionId: tx.id },
+            create: {
+              transactionId: tx.id,
+              creatorId: matchedLink.creatorId,
+              amount: estimatedAmount,
+              currency: item.currency.toUpperCase(),
+              status: "ESTIMATED",
+            },
+            update: {},
+          });
+        }
+      }
+
+      results.push(tx);
+    }
+
+    res.status(201).json({ uploadedCount: results.length, transactions: results });
   } catch (error) {
     next(error);
   }

@@ -56,7 +56,7 @@ export const BRAND_NAV_ITEMS = [
   { label: "Products", href: "/brand/products" },
   { label: "Commission Rules", href: "/brand/commission-rules" },
   { label: "Analytics", href: "/brand/analytics" },
-  { label: "Sales Data Upload", href: "/brand", badge: "Phase 6" },
+  { label: "Sales Data Upload", href: "/brand/sales" },
   { label: "Reports", href: "/brand", badge: "Phase 8" },
 ];
 

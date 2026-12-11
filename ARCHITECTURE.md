@@ -41,7 +41,8 @@ Influencer.io/
     │       ├── services/
     │       │   └── metaGraph.service.ts    # Meta Graph API client, signature check, keyword match & DM dispatch
     │       └── utils/
-    │           └── analytics.ts            # Shared daily click bucketing & timeframe helpers
+    │           ├── analytics.ts            # Shared daily click bucketing & timeframe helpers
+    │           └── commission.ts           # Commission calculation & product rule lookup helpers
     └── web/                                # Next.js (App Router) + Tailwind CSS + Firebase Web SDK
         ├── .env.example                    # Frontend environment variable template
         ├── next.config.ts                  # Next.js configuration
@@ -54,6 +55,7 @@ Influencer.io/
             │   └── AuthContext.tsx         # Role-aware auth state (Firebase + local dev session fallback)
             ├── lib/
             │   ├── api.ts                  # Typed fetch client for Express API
+            │   ├── admin.ts                # Admin types & navigation config
             │   ├── brand.ts                # Brand types, nav config, and status badge helpers
             │   ├── creator.ts              # Creator types, nav config, and tracking URL helper
             │   └── firebase.ts             # Firebase Web SDK & GoogleAuthProvider setup
@@ -86,10 +88,20 @@ Influencer.io/
                 │   │   └── page.tsx        # Product catalog CRUD & bulk JSON import
                 │   ├── commission-rules/
                 │   │   └── page.tsx        # Commission rule configuration & status
-                │   └── analytics/
-                │       └── page.tsx        # Brand product click analytics
+                │   ├── analytics/
+                │   │   └── page.tsx        # Brand product click analytics
+                │   └── sales/
+                │       └── page.tsx        # Brand sales conversion upload & attribution status
                 └── admin/
-                    └── page.tsx            # Admin Panel dashboard
+                    ├── page.tsx            # Admin Panel overview dashboard
+                    ├── brands/
+                    │   └── page.tsx        # Brand verification approvals
+                    ├── catalog/
+                    │   └── page.tsx        # Product & commission rule reviews
+                    ├── creators/
+                    │   └── page.tsx        # Creator management & status toggle
+                    └── transactions/
+                        └── page.tsx        # Transaction reconciliation & commission confirmation
 ```
 
 ---
@@ -143,5 +155,7 @@ flowchart LR
 | **Brand Products & Bulk Import** | `apps/api/src/routes/brand.routes.ts`, `apps/web/src/app/brand/products/page.tsx` |
 | **Brand Commission Rules** | `apps/api/src/routes/brand.routes.ts`, `apps/web/src/app/brand/commission-rules/page.tsx` |
 | **Admin Brand/Catalog Approvals** | `apps/api/src/routes/admin.routes.ts` |
-| **Admin Panel Shell & Dashboard** | `apps/web/src/app/admin/page.tsx`, `apps/web/src/components/AppShell.tsx` |
+| **Admin Panel Shell & Dashboard** | `apps/web/src/app/admin/page.tsx`, `apps/web/src/lib/admin.ts`, `apps/web/src/components/AppShell.tsx` |
+| **Admin Brand, Catalog & Creator Ops** | `apps/api/src/routes/admin.routes.ts`, `apps/web/src/app/admin/brands/page.tsx`, `apps/web/src/app/admin/catalog/page.tsx`, `apps/web/src/app/admin/creators/page.tsx` |
+| **Sales Upload & Commission Reconciliation** | `apps/api/src/utils/commission.ts`, `apps/api/src/routes/brand.routes.ts`, `apps/api/src/routes/admin.routes.ts`, `apps/web/src/app/brand/sales/page.tsx`, `apps/web/src/app/admin/transactions/page.tsx` |
 | **Local PostgreSQL Container** | `docker-compose.yml` |
