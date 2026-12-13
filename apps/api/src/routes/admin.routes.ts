@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { AccountStatus, ApprovalStatus, CommissionStatus, TransactionStatus } from "@prisma/client";
+import { AccountStatus, ApprovalStatus, CommissionStatus, PayoutStatus, TransactionStatus } from "@prisma/client";
 import { z } from "zod";
 import { authenticate, requireRole } from "../middleware/auth.js";
 import { AppError } from "../middleware/errorHandler.js";
@@ -338,6 +338,72 @@ adminRouter.patch("/commissions/:commissionId/review", async (req, res, next) =>
     }
 
     res.json({ commission: updated });
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.get("/payouts", async (req, res, next) => {
+  try {
+    const statusParam = req.query.status as string | undefined;
+    const where =
+      statusParam && ["PENDING", "PROCESSING", "COMPLETED", "FAILED"].includes(statusParam)
+        ? { status: statusParam as PayoutStatus }
+        : undefined;
+
+    const payouts = await prisma.payout.findMany({
+      where,
+      include: {
+        creator: { select: { id: true, name: true, email: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    res.json({ payouts });
+  } catch (error) {
+    next(error);
+  }
+});
+
+adminRouter.patch("/payouts/:payoutId/process", async (req, res, next) => {
+  try {
+    const body = z
+      .object({
+        status: z.enum(["PROCESSING", "COMPLETED", "FAILED"]),
+        referenceId: z.string().max(120).optional().or(z.literal("")),
+      })
+      .parse(req.body);
+
+    const existing = await prisma.payout.findUnique({ where: { id: req.params.payoutId } });
+    if (!existing) {
+      throw new AppError("Payout not found", 404);
+    }
+
+    const updated = await prisma.payout.update({
+      where: { id: existing.id },
+      data: {
+        status: body.status as PayoutStatus,
+        referenceId: body.referenceId || existing.referenceId,
+        processedBy: req.user!.id,
+        processedAt: body.status === "COMPLETED" || body.status === "FAILED" ? new Date() : null,
+      },
+    });
+
+    if (body.status === "COMPLETED" || body.status === "FAILED") {
+      await prisma.notification.create({
+        data: {
+          userId: existing.creatorId,
+          title: body.status === "COMPLETED" ? "Payout Completed" : "Payout Failed",
+          body:
+            body.status === "COMPLETED"
+              ? `Your payout of ${existing.currency} ${Number(existing.amount).toFixed(2)} has been processed.${body.referenceId ? ` Ref: ${body.referenceId}` : ""}`
+              : `Your payout of ${existing.currency} ${Number(existing.amount).toFixed(2)} could not be processed. Please verify your payment method.`,
+          type: body.status === "COMPLETED" ? "PAYOUT_COMPLETED" : "PAYOUT_FAILED",
+        },
+      });
+    }
+
+    res.json({ payout: updated });
   } catch (error) {
     next(error);
   }

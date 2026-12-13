@@ -6,6 +6,7 @@ import { authenticate, requireRole } from "../middleware/auth.js";
 import { AppError } from "../middleware/errorHandler.js";
 import { prisma } from "../config/prisma.js";
 import { bucketClicksByDay, getSinceDate, parseDaysParam } from "../utils/analytics.js";
+import { getCreatorEarningsSummary } from "../utils/finance.js";
 
 export const creatorRouter = Router();
 
@@ -329,6 +330,79 @@ creatorRouter.get("/analytics", async (req, res, next) => {
         .sort((a, b) => b.count - a.count)
         .slice(0, 10),
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+const MINIMUM_PAYOUT_AMOUNT = 10;
+
+creatorRouter.get("/earnings", async (req, res, next) => {
+  try {
+    const creatorId = req.user!.id;
+    const [summary, commissions, payouts] = await Promise.all([
+      getCreatorEarningsSummary(creatorId),
+      prisma.commission.findMany({
+        where: { creatorId },
+        include: {
+          transaction: {
+            select: {
+              externalOrderId: true,
+              orderAmount: true,
+              currency: true,
+              purchasedAt: true,
+              brand: { select: { companyName: true } },
+            },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 50,
+      }),
+      prisma.payout.findMany({
+        where: { creatorId },
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
+
+    res.json({ summary, commissions, payouts, minimumPayout: MINIMUM_PAYOUT_AMOUNT });
+  } catch (error) {
+    next(error);
+  }
+});
+
+creatorRouter.post("/payouts", async (req, res, next) => {
+  try {
+    const body = z
+      .object({
+        amount: z.coerce.number().positive(),
+        paymentMethod: z.string().min(2).max(120),
+        currency: z.string().min(3).max(3).default("USD"),
+      })
+      .parse(req.body);
+
+    if (body.amount < MINIMUM_PAYOUT_AMOUNT) {
+      throw new AppError(`Minimum payout request is $${MINIMUM_PAYOUT_AMOUNT.toFixed(2)}`, 400);
+    }
+
+    const summary = await getCreatorEarningsSummary(req.user!.id);
+    if (body.amount > summary.availableBalance) {
+      throw new AppError(
+        `Requested amount exceeds available balance ($${summary.availableBalance.toFixed(2)})`,
+        400
+      );
+    }
+
+    const payout = await prisma.payout.create({
+      data: {
+        creatorId: req.user!.id,
+        amount: body.amount,
+        currency: body.currency.toUpperCase(),
+        paymentMethod: body.paymentMethod,
+        status: "PENDING",
+      },
+    });
+
+    res.status(201).json({ payout });
   } catch (error) {
     next(error);
   }

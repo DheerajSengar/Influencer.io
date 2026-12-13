@@ -4,7 +4,7 @@ export const ADMIN_NAV_ITEMS = [
   { label: "Product & Rule Reviews", href: "/admin/catalog" },
   { label: "Creators", href: "/admin/creators" },
   { label: "Transactions & Commissions", href: "/admin/transactions" },
-  { label: "Payouts", href: "/admin", badge: "Phase 7" },
+  { label: "Payouts", href: "/admin/payouts" },
 ];
 
 export interface AdminOverview {

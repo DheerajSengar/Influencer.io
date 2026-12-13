@@ -70,7 +70,7 @@ export const CREATOR_NAV_ITEMS = [
   { label: "Creator Profile", href: "/creator/profile" },
   { label: "Auto DM & Replies", href: "/creator/automations" },
   { label: "Analytics", href: "/creator/analytics" },
-  { label: "Earnings & Payouts", href: "/creator", badge: "Phase 7" },
+  { label: "Earnings & Payouts", href: "/creator/earnings" },
 ];
 
 export function getShareableTrackingUrl(shortCode: string): string {

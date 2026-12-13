@@ -42,7 +42,8 @@ Influencer.io/
     │       │   └── metaGraph.service.ts    # Meta Graph API client, signature check, keyword match & DM dispatch
     │       └── utils/
     │           ├── analytics.ts            # Shared daily click bucketing & timeframe helpers
-    │           └── commission.ts           # Commission calculation & product rule lookup helpers
+    │           ├── commission.ts           # Commission calculation & product rule lookup helpers
+    │           └── finance.ts              # Creator earnings ledger & available balance calculator
     └── web/                                # Next.js (App Router) + Tailwind CSS + Firebase Web SDK
         ├── .env.example                    # Frontend environment variable template
         ├── next.config.ts                  # Next.js configuration
@@ -78,8 +79,10 @@ Influencer.io/
                 │   │   └── page.tsx        # Affiliate links manager (copy, pause, delete)
                 │   ├── automations/
                 │   │   └── page.tsx        # Auto DM & comment reply studio + simulator
-                │   └── analytics/
-                │       └── page.tsx        # Creator click & referrer analytics
+                │   ├── analytics/
+                │   │   └── page.tsx        # Creator click & referrer analytics
+                │   └── earnings/
+                │       └── page.tsx        # Creator earnings ledger, payout requests & CSV statements
                 ├── brand/
                 │   ├── page.tsx            # Brand Web App dashboard
                 │   ├── verification/
@@ -100,8 +103,10 @@ Influencer.io/
                     │   └── page.tsx        # Product & commission rule reviews
                     ├── creators/
                     │   └── page.tsx        # Creator management & status toggle
-                    └── transactions/
-                        └── page.tsx        # Transaction reconciliation & commission confirmation
+                    ├── transactions/
+                    │   └── page.tsx        # Transaction reconciliation & commission confirmation
+                    └── payouts/
+                        └── page.tsx        # Admin payout processing & reference tracking
 ```
 
 ---
@@ -158,4 +163,5 @@ flowchart LR
 | **Admin Panel Shell & Dashboard** | `apps/web/src/app/admin/page.tsx`, `apps/web/src/lib/admin.ts`, `apps/web/src/components/AppShell.tsx` |
 | **Admin Brand, Catalog & Creator Ops** | `apps/api/src/routes/admin.routes.ts`, `apps/web/src/app/admin/brands/page.tsx`, `apps/web/src/app/admin/catalog/page.tsx`, `apps/web/src/app/admin/creators/page.tsx` |
 | **Sales Upload & Commission Reconciliation** | `apps/api/src/utils/commission.ts`, `apps/api/src/routes/brand.routes.ts`, `apps/api/src/routes/admin.routes.ts`, `apps/web/src/app/brand/sales/page.tsx`, `apps/web/src/app/admin/transactions/page.tsx` |
+| **Finance, Payouts & Statements** | `apps/api/src/utils/finance.ts`, `apps/api/src/routes/creator.routes.ts`, `apps/api/src/routes/admin.routes.ts`, `apps/web/src/app/creator/earnings/page.tsx`, `apps/web/src/app/admin/payouts/page.tsx` |
 | **Local PostgreSQL Container** | `docker-compose.yml` |
