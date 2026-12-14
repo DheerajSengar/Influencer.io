@@ -1,0 +1,98 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum CommissionType {
+  PERCENTAGE
+  FIXED
+}
+
+enum LinkPlatform {
+  INSTAGRAM
+  YOUTUBE
+  WEB
+}
+
+model Brand {
+  id                 String         @id @default(cuid())
+  userId             String         @unique
+  ownerName          String         @default("Brand Owner")
+  ownerEmail         String         @default("")
+  companyName        String
+  website            String?
+  description        String?
+  logoUrl            String?
+  verificationStatus ApprovalStatus @default(PENDING)
+  verifiedAt         DateTime?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  products        Product[]
+  commissionRules CommissionRule[]
+}
+
+model Product {
+  id             String         @id @default(cuid())
+  brandId        String
+  title          String
+  description    String?
+  price          Decimal        @db.Decimal(12, 2)
+  currency       String         @default("USD")
+  productUrl     String
+  imageUrl       String?
+  category       String?
+  approvalStatus ApprovalStatus @default(PENDING)
+  isActive       Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  brand           Brand            @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  commissionRules CommissionRule[]
+  affiliateLinks  AffiliateLink[]
+}
+
+model CommissionRule {
+  id               String         @id @default(cuid())
+  productId        String
+  brandId          String
+  type             CommissionType @default(PERCENTAGE)
+  rate             Decimal        @db.Decimal(10, 2)
+  cookieWindowDays Int            @default(30)
+  approvalStatus   ApprovalStatus @default(PENDING)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  brand   Brand   @relation(fields: [brandId], references: [id], onDelete: Cascade)
+}
+
+model AffiliateLink {
+  id          String       @id @default(cuid())
+  creatorId   String
+  creatorName String?
+  productId   String
+  shortCode   String       @unique
+  targetUrl   String
+  platform    LinkPlatform @default(INSTAGRAM)
+  videoId     String?
+  couponCode  String?      @unique
+  utmSource   String?
+  utmMedium   String?
+  utmCampaign String?
+  isActive    Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+}

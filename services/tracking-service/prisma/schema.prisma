@@ -1,0 +1,88 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model ClickLog {
+  id              String   @id
+  affiliateLinkId String
+  shortCode       String
+  creatorId       String
+  productId       String
+  brandId         String
+  platform        String   @default("INSTAGRAM")
+  videoId         String?
+  ipHash          String?
+  userAgent       String?
+  referer         String?
+  country         String?
+  isBot           Boolean  @default(false)
+  isDuplicate     Boolean  @default(false)
+  clickedAt       DateTime @default(now())
+
+  @@index([affiliateLinkId, clickedAt])
+  @@index([creatorId, clickedAt])
+  @@index([brandId, clickedAt])
+}
+
+model AutoDmConfig {
+  id               String   @id @default(cuid())
+  creatorId        String
+  affiliateLinkId  String
+  shortCode        String
+  productTitle     String   @default("Product")
+  instagramMediaId String
+  mediaCaption     String?
+  triggerKeywords  String[]
+  publicReplyText  String
+  dmTemplateText   String
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model DmLog {
+  id             String   @id @default(cuid())
+  commentId      String   @unique
+  configId       String
+  creatorId      String
+  mediaId        String
+  commenterId    String
+  matchedKeyword String
+  dmStatus       String
+  replyStatus    String
+  retryCount     Int      @default(0)
+  createdAt      DateTime @default(now())
+}
+
+model YoutubeAutoReplyConfig {
+  id              String   @id @default(cuid())
+  creatorId       String
+  affiliateLinkId String
+  shortCode       String
+  videoId         String
+  videoTitle      String?
+  triggerKeywords String[]
+  replyTemplates  String[]
+  dailyQuotaCap   Int      @default(50)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model ReplyLog {
+  id             String   @id @default(cuid())
+  commentId      String   @unique
+  configId       String
+  creatorId      String
+  videoId        String
+  matchedKeyword String
+  replyText      String
+  status         String
+  createdAt      DateTime @default(now())
+}

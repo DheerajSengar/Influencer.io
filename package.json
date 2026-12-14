@@ -1,20 +1,21 @@
 {
   "name": "influencer-io",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "workspaces": [
+    "packages/*",
+    "services/*",
     "apps/*"
   ],
   "scripts": {
-    "dev": "concurrently \"npm run dev:api\" \"npm run dev:web\"",
-    "dev:api": "npm --workspace=apps/api run dev",
+    "dev": "concurrently \"npm --workspace=apps/gateway run dev\" \"npm --workspace=services/identity-service run dev\" \"npm --workspace=services/catalog-service run dev\" \"npm --workspace=services/tracking-service run dev\" \"npm --workspace=services/finance-service run dev\" \"npm --workspace=services/engagement-service run dev\" \"npm --workspace=apps/web run dev\"",
     "dev:web": "npm --workspace=apps/web run dev",
-    "build": "npm --workspace=apps/api run build && npm --workspace=apps/web run build",
-    "db:generate": "npm --workspace=apps/api run db:generate",
-    "db:push": "npm --workspace=apps/api run db:push",
-    "db:migrate": "npm --workspace=apps/api run db:migrate",
-    "lint": "npm --workspace=apps/api run lint && npm --workspace=apps/web run lint",
-    "test": "npm --workspace=apps/api run test"
+    "dev:gateway": "npm --workspace=apps/gateway run dev",
+    "build": "npm --workspace=packages/shared run build && npm --workspace=services/identity-service run build && npm --workspace=services/catalog-service run build && npm --workspace=services/tracking-service run build && npm --workspace=services/finance-service run build && npm --workspace=services/engagement-service run build && npm --workspace=apps/gateway run build && npm --workspace=apps/web run build",
+    "db:generate": "npm --workspace=services/identity-service run db:generate && npm --workspace=services/catalog-service run db:generate && npm --workspace=services/tracking-service run db:generate && npm --workspace=services/finance-service run db:generate && npm --workspace=services/engagement-service run db:generate",
+    "db:push": "npm --workspace=services/identity-service run db:push && npm --workspace=services/catalog-service run db:push && npm --workspace=services/tracking-service run db:push && npm --workspace=services/finance-service run db:push && npm --workspace=services/engagement-service run db:push",
+    "lint": "npm --workspace=packages/shared run lint && npm --workspace=services/identity-service run lint && npm --workspace=services/catalog-service run lint && npm --workspace=services/tracking-service run lint && npm --workspace=services/finance-service run lint && npm --workspace=services/engagement-service run lint && npm --workspace=apps/gateway run lint && npm --workspace=apps/web run lint",
+    "test": "npm --workspace=packages/shared run test && npm --workspace=services/tracking-service run test && npm --workspace=services/finance-service run test"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

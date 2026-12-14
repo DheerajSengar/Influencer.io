@@ -11,6 +11,8 @@ interface CreatorAnalyticsResponse {
   totalClicks: number;
   dailyClicks: DailyClickPoint[];
   byLink: Array<{ shortCode: string; productTitle: string; utmSource: string | null; clicks: number }>;
+  byPlatform?: Array<{ platform: string; clicks: number }>;
+  byVideo?: Array<{ videoId: string; clicks: number }>;
   topReferers: Array<{ referer: string; count: number }>;
 }
 
@@ -67,6 +69,17 @@ export default function CreatorAnalyticsPage() {
 
       <div className="space-y-6">
         <ClickChart data={data?.dailyClicks ?? []} />
+
+        {data?.byPlatform && data.byPlatform.length > 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {data.byPlatform.map((p) => (
+              <div key={p.platform} className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
+                <p className="text-xs text-slate-400">{p.platform} Clicks</p>
+                <p className="text-xl font-bold text-white mt-1">{p.clicks}</p>
+              </div>
+            ))}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6">

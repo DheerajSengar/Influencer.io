@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { Bot, Play, Trash2 } from "lucide-react";
+import { Bot, Play, Trash2, Youtube } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/context/AuthContext";
 import { AffiliateLinkItem, CREATOR_NAV_ITEMS } from "@/lib/creator";
@@ -10,35 +10,49 @@ interface InstagramMediaItem {
   id: string;
   caption: string;
   mediaType: string;
-  permalink: string;
+}
+
+interface YoutubeVideo {
+  id: string;
+  title: string;
 }
 
 interface AutoDmConfigItem {
   id: string;
   instagramMediaId: string;
-  mediaCaption: string | null;
   triggerKeywords: string[];
   publicReplyText: string;
-  dmTemplateText: string;
   isActive: boolean;
-  affiliateLink: {
-    id: string;
-    shortCode: string;
-    product: { title: string };
-  };
+  affiliateLink: { shortCode: string; product: { title: string } };
+}
+
+interface YoutubeAutoReplyItem {
+  id: string;
+  videoId: string;
+  videoTitle: string | null;
+  shortCode: string;
+  triggerKeywords: string[];
+  replyTemplates: string[];
+  dailyQuotaCap: number;
 }
 
 export default function CreatorAutomationsPage() {
   const { user, apiRequest } = useAuth();
+  const [tab, setTab] = useState<"INSTAGRAM" | "YOUTUBE">("INSTAGRAM");
+
   const [mediaList, setMediaList] = useState<InstagramMediaItem[]>([]);
+  const [videos, setVideos] = useState<YoutubeVideo[]>([]);
   const [links, setLinks] = useState<AffiliateLinkItem[]>([]);
   const [automations, setAutomations] = useState<AutoDmConfigItem[]>([]);
+  const [ytConfigs, setYtConfigs] = useState<YoutubeAutoReplyItem[]>([]);
 
   const [selectedMediaId, setSelectedMediaId] = useState("");
+  const [selectedVideoId, setSelectedVideoId] = useState("");
   const [affiliateLinkId, setAffiliateLinkId] = useState("");
   const [keywordsInput, setKeywordsInput] = useState("link, price, buy");
   const [publicReplyText, setPublicReplyText] = useState("Sent you the link in DM!");
   const [dmTemplateText, setDmTemplateText] = useState("Hey! Here is the product link you asked for: {{link}}");
+  const [ytRepliesText, setYtRepliesText] = useState("Link: {{link}}\nGrab it here: {{link}}");
 
   const [testComment, setTestComment] = useState("Can you send the link please?");
   const [simResult, setSimResult] = useState<string | null>(null);
@@ -48,109 +62,135 @@ export default function CreatorAutomationsPage() {
   const loadAll = useCallback(async () => {
     if (!user) return;
     try {
-      const [mediaRes, linksRes, autoRes] = await Promise.all([
+      const [mediaRes, vidRes, linksRes, autoRes, ytRes] = await Promise.all([
         apiRequest<{ media: InstagramMediaItem[] }>("/api/creator/automations/media"),
+        apiRequest<{ videos: YoutubeVideo[] }>("/api/social/youtube/videos").catch(() => ({ videos: [] })),
         apiRequest<{ links: AffiliateLinkItem[] }>("/api/creator/links"),
         apiRequest<{ automations: AutoDmConfigItem[] }>("/api/creator/automations"),
+        apiRequest<{ configs: YoutubeAutoReplyItem[] }>("/api/creator/automations/youtube").catch(() => ({ configs: [] })),
       ]);
       setMediaList(mediaRes.media);
+      setVideos(vidRes.videos ?? []);
       setLinks(linksRes.links);
       setAutomations(autoRes.automations);
-      if (mediaRes.media.length > 0 && !selectedMediaId) {
-        setSelectedMediaId(mediaRes.media[0].id);
-      }
-      if (linksRes.links.length > 0 && !affiliateLinkId) {
-        setAffiliateLinkId(linksRes.links[0].id);
-      }
+      setYtConfigs(ytRes.configs ?? []);
+      if (mediaRes.media.length > 0 && !selectedMediaId) setSelectedMediaId(mediaRes.media[0].id);
+      if ((vidRes.videos ?? []).length > 0 && !selectedVideoId) setSelectedVideoId(vidRes.videos[0].id);
+      if (linksRes.links.length > 0 && !affiliateLinkId) setAffiliateLinkId(linksRes.links[0].id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load automation data");
+      setError(err instanceof Error ? err.message : "Failed to load automations");
     }
-  }, [user, apiRequest, selectedMediaId, affiliateLinkId]);
+  }, [user, apiRequest, selectedMediaId, selectedVideoId, affiliateLinkId]);
 
   useEffect(() => {
     loadAll();
   }, [loadAll]);
 
-  const handleCreate = async (e: FormEvent) => {
+  const handleCreateIg = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setMessage(null);
-
-    const media = mediaList.find((m) => m.id === selectedMediaId);
-    const triggerKeywords = keywordsInput
-      .split(",")
-      .map((k) => k.trim())
-      .filter(Boolean);
-
     try {
       await apiRequest("/api/creator/automations", {
         method: "POST",
         body: JSON.stringify({
           affiliateLinkId,
           instagramMediaId: selectedMediaId,
-          mediaCaption: media?.caption ?? "",
-          triggerKeywords,
+          triggerKeywords: keywordsInput.split(",").map((k) => k.trim()).filter(Boolean),
           publicReplyText,
           dmTemplateText,
         }),
       });
-      setMessage("Auto DM & comment reply automation saved.");
+      setMessage("Instagram Auto DM automation saved.");
       await loadAll();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save automation");
+      setError(err instanceof Error ? err.message : "Failed to save Instagram automation");
     }
   };
 
-  const handleToggle = async (item: AutoDmConfigItem) => {
+  const handleCreateYt = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setMessage(null);
+    const vid = videos.find((v) => v.id === selectedVideoId);
     try {
-      await apiRequest(`/api/creator/automations/${item.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ isActive: !item.isActive }),
+      await apiRequest("/api/creator/automations/youtube", {
+        method: "POST",
+        body: JSON.stringify({
+          affiliateLinkId,
+          videoId: selectedVideoId,
+          videoTitle: vid?.title,
+          triggerKeywords: keywordsInput.split(",").map((k) => k.trim()).filter(Boolean),
+          replyTemplates: ytRepliesText.split("\n").map((t) => t.trim()).filter(Boolean),
+        }),
       });
+      setMessage("YouTube Comment Auto-Reply rule saved.");
       await loadAll();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update automation");
+      setError(err instanceof Error ? err.message : "Failed to save YouTube automation");
     }
   };
 
-  const handleDelete = async (configId: string) => {
-    try {
-      await apiRequest(`/api/creator/automations/${configId}`, { method: "DELETE" });
-      await loadAll();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to delete automation");
-    }
-  };
-
-  const handleSimulate = async (configId: string) => {
+  const handleSimulateIg = async (configId: string) => {
     setError(null);
     setSimResult(null);
-    try {
-      const res = await apiRequest<{
-        matched: boolean;
-        matchedKeyword: string | null;
-        dmMessage?: string;
-      }>(`/api/creator/automations/${configId}/simulate`, {
-        method: "POST",
-        body: JSON.stringify({ commentText: testComment }),
-      });
-      if (!res.matched) {
-        setSimResult(`No trigger keyword matched for comment "${testComment}".`);
-      } else {
-        setSimResult(`Matched "${res.matchedKeyword}"! Dispatched reply & DM: ${res.dmMessage}`);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Simulation failed");
-    }
+    const res = await apiRequest<{ matched: boolean; matchedKeyword: string | null; dmMessage?: string }>(
+      `/api/creator/automations/${configId}/simulate`,
+      { method: "POST", body: JSON.stringify({ commentText: testComment }) }
+    );
+    setSimResult(
+      res.matched
+        ? `IG Matched "${res.matchedKeyword}" → DM: ${res.dmMessage}`
+        : `No trigger keyword matched "${testComment}".`
+    );
+  };
+
+  const handlePollYt = async (configId: string) => {
+    setError(null);
+    setSimResult(null);
+    const res = await apiRequest<{ replied: Array<{ replyText: string; matchedKeyword: string }> }>(
+      `/api/creator/automations/youtube/${configId}/poll`,
+      { method: "POST", body: JSON.stringify({ sampleComment: testComment }) }
+    );
+    setSimResult(
+      res.replied.length > 0
+        ? `YT Matched "${res.replied[0].matchedKeyword}" → Public Reply: ${res.replied[0].replyText}`
+        : `No whole-word keyword matched "${testComment}".`
+    );
   };
 
   return (
     <AppShell
       role="CREATOR"
-      title="Auto DM & Comment Reply"
-      subtitle="Automatically reply to Instagram comments and DM your affiliate link when trigger keywords match."
+      title="Automation Studio (IG Auto DM & YouTube Auto-Reply)"
+      subtitle="Automate Instagram DMs (P5) and YouTube public comment replies (9.4)."
       navItems={CREATOR_NAV_ITEMS}
     >
+      <div className="flex gap-2 mb-6">
+        <button
+          onClick={() => setTab("INSTAGRAM")}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold border ${
+            tab === "INSTAGRAM"
+              ? "bg-indigo-600 border-indigo-500 text-white"
+              : "bg-slate-900 border-slate-700 text-slate-300"
+          }`}
+        >
+          <Bot className="h-4 w-4" />
+          Instagram Auto DM
+        </button>
+        <button
+          onClick={() => setTab("YOUTUBE")}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold border ${
+            tab === "YOUTUBE"
+              ? "bg-red-600 border-red-500 text-white"
+              : "bg-slate-900 border-slate-700 text-slate-300"
+          }`}
+        >
+          <Youtube className="h-4 w-4" />
+          YouTube Auto-Reply (9.4)
+        </button>
+      </div>
+
       {message && (
         <div className="mb-4 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-300">
           {message}
@@ -169,30 +209,46 @@ export default function CreatorAutomationsPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
-          <h2 className="text-base font-semibold text-white mb-4 flex items-center gap-2">
-            <Bot className="h-4 w-4 text-indigo-400" />
-            Configure Automation
+          <h2 className="text-base font-semibold text-white mb-4">
+            {tab === "INSTAGRAM" ? "New Instagram Auto DM" : "New YouTube Auto-Reply"}
           </h2>
-          <form onSubmit={handleCreate} className="space-y-3">
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Instagram Post / Reel</label>
-              <select
-                required
-                value={selectedMediaId}
-                onChange={(e) => setSelectedMediaId(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
-              >
-                {mediaList.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    [{m.mediaType}] {m.caption.slice(0, 48)}
-                  </option>
-                ))}
-              </select>
-            </div>
+
+          <form onSubmit={tab === "INSTAGRAM" ? handleCreateIg : handleCreateYt} className="space-y-3">
+            {tab === "INSTAGRAM" ? (
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Instagram Post / Reel</label>
+                <select
+                  value={selectedMediaId}
+                  onChange={(e) => setSelectedMediaId(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                >
+                  {mediaList.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      [{m.mediaType}] {m.caption.slice(0, 44)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">YouTube Video</label>
+                <select
+                  value={selectedVideoId}
+                  onChange={(e) => setSelectedVideoId(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                >
+                  {videos.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <div>
               <label className="block text-xs text-slate-400 mb-1">Affiliate Link</label>
               <select
-                required
                 value={affiliateLinkId}
                 onChange={(e) => setAffiliateLinkId(e.target.value)}
                 className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
@@ -208,6 +264,7 @@ export default function CreatorAutomationsPage() {
                 )}
               </select>
             </div>
+
             <div>
               <label className="block text-xs text-slate-400 mb-1">Trigger Keywords (comma-separated)</label>
               <input
@@ -218,32 +275,47 @@ export default function CreatorAutomationsPage() {
                 className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
               />
             </div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">Public Comment Reply</label>
-              <input
-                type="text"
-                required
-                value={publicReplyText}
-                onChange={(e) => setPublicReplyText(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1">DM Template (use {"{{link}}"})</label>
-              <textarea
-                rows={3}
-                required
-                value={dmTemplateText}
-                onChange={(e) => setDmTemplateText(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-              />
-            </div>
+
+            {tab === "INSTAGRAM" ? (
+              <>
+                <input
+                  type="text"
+                  required
+                  value={publicReplyText}
+                  onChange={(e) => setPublicReplyText(e.target.value)}
+                  placeholder="Public comment reply"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                />
+                <textarea
+                  rows={3}
+                  required
+                  value={dmTemplateText}
+                  onChange={(e) => setDmTemplateText(e.target.value)}
+                  placeholder="DM template ({{link}})"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                />
+              </>
+            ) : (
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">
+                  Rotating Public Reply Templates (one per line, use {"{{link}}"})
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={ytRepliesText}
+                  onChange={(e) => setYtRepliesText(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                />
+              </div>
+            )}
+
             <button
               type="submit"
-              disabled={links.length === 0 || !selectedMediaId}
-              className="w-full py-2.5 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-500 disabled:opacity-50 transition"
+              disabled={links.length === 0}
+              className="w-full py-2.5 rounded-lg bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-500 disabled:opacity-50"
             >
-              Save Automation
+              Save Rule
             </button>
           </form>
         </div>
@@ -254,54 +326,83 @@ export default function CreatorAutomationsPage() {
               type="text"
               value={testComment}
               onChange={(e) => setTestComment(e.target.value)}
-              placeholder="Sample Instagram comment to test..."
               className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
             />
-            <span className="text-xs text-slate-400">Test comment text</span>
+            <span className="text-xs text-slate-400">Test comment</span>
           </div>
 
           <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
-            <h2 className="text-base font-semibold text-white mb-4">Active Automations ({automations.length})</h2>
-            {automations.length === 0 ? (
-              <p className="text-sm text-slate-400">No Auto DM rules configured yet.</p>
-            ) : (
-              <div className="space-y-3">
-                {automations.map((item) => (
-                  <div
-                    key={item.id}
-                    className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2"
-                  >
-                    <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-semibold text-white mb-4">
+              {tab === "INSTAGRAM"
+                ? `Instagram Automations (${automations.length})`
+                : `YouTube Auto-Reply Rules (${ytConfigs.length})`}
+            </h2>
+
+            {tab === "INSTAGRAM" ? (
+              automations.length === 0 ? (
+                <p className="text-sm text-slate-400">No Instagram rules configured yet.</p>
+              ) : (
+                <div className="space-y-3">
+                  {automations.map((item) => (
+                    <div key={item.id} className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 flex items-center justify-between">
                       <div>
                         <p className="text-sm font-semibold text-white">{item.affiliateLink.product.title}</p>
                         <p className="text-xs text-slate-400">
-                          Media: <span className="font-mono">{item.instagramMediaId}</span> · Keywords:{" "}
-                          <span className="text-indigo-300">{item.triggerKeywords.join(", ")}</span>
+                          {item.instagramMediaId} · Keywords: {item.triggerKeywords.join(", ")}
                         </p>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex gap-2">
                         <button
-                          onClick={() => handleSimulate(item.id)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600/20 border border-indigo-500/40 text-xs text-indigo-300 hover:bg-indigo-600/30"
+                          onClick={() => handleSimulateIg(item.id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600/20 border border-indigo-500/40 text-xs text-indigo-300"
                         >
                           <Play className="h-3 w-3" />
                           Test
                         </button>
                         <button
-                          onClick={() => handleToggle(item)}
-                          className="px-2.5 py-1 rounded-lg border border-slate-700 text-xs text-slate-300 hover:bg-slate-800"
-                        >
-                          {item.isActive ? "Pause" : "Activate"}
-                        </button>
-                        <button
-                          onClick={() => handleDelete(item.id)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-slate-800"
+                          onClick={async () => {
+                            await apiRequest(`/api/creator/automations/${item.id}`, { method: "DELETE" });
+                            await loadAll();
+                          }}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-400"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
                     </div>
-                    <p className="text-xs text-slate-400">Reply: &ldquo;{item.publicReplyText}&rdquo;</p>
+                  ))}
+                </div>
+              )
+            ) : ytConfigs.length === 0 ? (
+              <p className="text-sm text-slate-400">No YouTube auto-reply rules configured yet.</p>
+            ) : (
+              <div className="space-y-3">
+                {ytConfigs.map((item) => (
+                  <div key={item.id} className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-semibold text-white">{item.videoTitle || item.videoId}</p>
+                      <p className="text-xs text-slate-400">
+                        /r/{item.shortCode} · Keywords: {item.triggerKeywords.join(", ")} · Cap: {item.dailyQuotaCap}/day
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => handlePollYt(item.id)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-600/20 border border-red-500/40 text-xs text-red-300"
+                      >
+                        <Play className="h-3 w-3" />
+                        Poll &amp; Test
+                      </button>
+                      <button
+                        onClick={async () => {
+                          await apiRequest(`/api/creator/automations/youtube/${item.id}`, { method: "DELETE" });
+                          await loadAll();
+                        }}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-red-400"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

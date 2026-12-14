@@ -6,27 +6,41 @@ import { AppShell } from "@/components/AppShell";
 import { useAuth } from "@/context/AuthContext";
 import { CatalogProduct, CREATOR_NAV_ITEMS, getShareableTrackingUrl } from "@/lib/creator";
 
+interface YoutubeVideo {
+  id: string;
+  title: string;
+}
+
 export default function CreatorCatalogPage() {
   const { user, apiRequest } = useAuth();
   const [products, setProducts] = useState<CatalogProduct[]>([]);
+  const [videos, setVideos] = useState<YoutubeVideo[]>([]);
   const [search, setSearch] = useState("");
   const [selectedProduct, setSelectedProduct] = useState<CatalogProduct | null>(null);
-  const [utmSource, setUtmSource] = useState("instagram");
-  const [utmMedium, setUtmMedium] = useState("reel");
+  const [platform, setPlatform] = useState<"INSTAGRAM" | "YOUTUBE" | "WEB">("INSTAGRAM");
+  const [videoId, setVideoId] = useState("");
+  const [couponCode, setCouponCode] = useState("");
   const [utmCampaign, setUtmCampaign] = useState("");
   const [createdUrl, setCreatedUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const loadCatalog = useCallback(async (query = "") => {
-    if (!user) return;
-    try {
-      const qs = query ? `?search=${encodeURIComponent(query)}` : "";
-      const res = await apiRequest<{ products: CatalogProduct[] }>(`/api/creator/catalog${qs}`);
-      setProducts(res.products);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load catalog");
-    }
-  }, [user, apiRequest]);
+  const loadCatalog = useCallback(
+    async (query = "") => {
+      if (!user) return;
+      try {
+        const qs = query ? `?search=${encodeURIComponent(query)}` : "";
+        const [catRes, vidRes] = await Promise.all([
+          apiRequest<{ products: CatalogProduct[] }>(`/api/creator/catalog${qs}`),
+          apiRequest<{ videos: YoutubeVideo[] }>("/api/social/youtube/videos").catch(() => ({ videos: [] })),
+        ]);
+        setProducts(catRes.products);
+        setVideos(vidRes.videos ?? []);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to load catalog");
+      }
+    },
+    [user, apiRequest]
+  );
 
   useEffect(() => {
     loadCatalog();
@@ -47,9 +61,10 @@ export default function CreatorCatalogPage() {
         method: "POST",
         body: JSON.stringify({
           productId: selectedProduct.id,
-          utmSource,
-          utmMedium,
-          utmCampaign,
+          platform,
+          videoId: platform === "YOUTUBE" ? videoId : undefined,
+          couponCode: couponCode.trim() || undefined,
+          utmCampaign: utmCampaign.trim() || undefined,
         }),
       });
       setCreatedUrl(getShareableTrackingUrl(res.link.shortCode));
@@ -63,7 +78,7 @@ export default function CreatorCatalogPage() {
     <AppShell
       role="CREATOR"
       title="Product Catalog"
-      subtitle="Browse approved brand products and generate tracked affiliate links."
+      subtitle="Browse approved brand products and generate platform- and video-specific affiliate links."
       navItems={CREATOR_NAV_ITEMS}
     >
       <form onSubmit={handleSearch} className="flex gap-2 mb-6 max-w-xl">
@@ -112,29 +127,57 @@ export default function CreatorCatalogPage() {
           </h2>
           <p className="text-xs text-slate-400 mb-4">Brand: {selectedProduct.brand.companyName}</p>
           <form onSubmit={handleGenerateLink} className="space-y-3">
-            <div className="grid grid-cols-3 gap-2">
-              <input
-                type="text"
-                placeholder="utm_source"
-                value={utmSource}
-                onChange={(e) => setUtmSource(e.target.value)}
-                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
-              />
-              <input
-                type="text"
-                placeholder="utm_medium"
-                value={utmMedium}
-                onChange={(e) => setUtmMedium(e.target.value)}
-                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
-              />
-              <input
-                type="text"
-                placeholder="utm_campaign"
-                value={utmCampaign}
-                onChange={(e) => setUtmCampaign(e.target.value)}
-                className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] text-slate-400 mb-1">Platform</label>
+                <select
+                  value={platform}
+                  onChange={(e) => setPlatform(e.target.value as "INSTAGRAM" | "YOUTUBE" | "WEB")}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                >
+                  <option value="INSTAGRAM">Instagram</option>
+                  <option value="YOUTUBE">YouTube</option>
+                  <option value="WEB">Web / Blog</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] text-slate-400 mb-1">Optional Coupon Code</label>
+                <input
+                  type="text"
+                  placeholder="RIYA10"
+                  value={couponCode}
+                  onChange={(e) => setCouponCode(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                />
+              </div>
             </div>
+
+            {platform === "YOUTUBE" && (
+              <div>
+                <label className="block text-[11px] text-slate-400 mb-1">YouTube Video (9.3)</label>
+                <select
+                  value={videoId}
+                  onChange={(e) => setVideoId(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+                >
+                  <option value="">All channel videos</option>
+                  {videos.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <input
+              type="text"
+              placeholder="utm_campaign (optional)"
+              value={utmCampaign}
+              onChange={(e) => setUtmCampaign(e.target.value)}
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white"
+            />
+
             <div className="flex gap-2">
               <button
                 type="submit"

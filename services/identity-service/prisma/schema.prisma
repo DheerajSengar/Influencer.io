@@ -1,0 +1,70 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CREATOR
+  BRAND
+  ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  PENDING
+  SUSPENDED
+}
+
+enum SocialProvider {
+  YOUTUBE
+  INSTAGRAM
+}
+
+enum SocialConnectionStatus {
+  CONNECTED
+  RECONNECT_NEEDED
+  DISCONNECTED
+}
+
+model User {
+  id               String        @id @default(cuid())
+  firebaseUid      String        @unique
+  email            String        @unique
+  name             String
+  role             UserRole
+  status           AccountStatus @default(ACTIVE)
+  avatarUrl        String?
+  instagramHandle  String?
+  instagramId      String?       @unique
+  youtubeChannelId String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  socialTokens     SocialToken[]
+}
+
+model SocialToken {
+  id                    String                 @id @default(cuid())
+  userId                String
+  provider              SocialProvider
+  providerAccountId     String
+  channelTitle          String?
+  subscriberCount       Int?
+  scopes                String[]
+  encryptedRefreshToken String
+  cachedAccessToken     String?
+  tokenExpiresAt        DateTime?
+  status                SocialConnectionStatus @default(CONNECTED)
+  lastError             String?
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
+}

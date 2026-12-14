@@ -25,3 +25,4 @@ Thumbs.db
 
 # Prisma
 apps/api/src/generated/
+services/*/src/generated/

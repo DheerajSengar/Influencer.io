@@ -1,4 +1,4 @@
-# Influencer.io — System Architecture Blueprint
+# Influencer.io — Microservices Architecture Blueprint
 
 > Single source of architectural truth for the **Influencer Affiliate Marketing Platform** (`Creator App`, `Brand Web App`, `Admin Panel`).
 
@@ -10,173 +10,78 @@
 Influencer.io/
 ├── ARCHITECTURE.md                         # Master architecture & file lookup blueprint
 ├── README.md                               # Setup, scripts, and deployment guide
-├── docker-compose.yml                      # Local PostgreSQL 16 database service
-├── package.json                            # Root npm workspace & dev/build scripts
-├── .gitignore                              # Git ignore rules
+├── docker-compose.yml                      # PostgreSQL 16 (per-service schemas) + Redis 7
+├── package.json                            # Root npm workspaces & orchestration scripts
+├── packages/
+│   └── shared/                             # @influencer-io/shared (auth context, RBAC, AES-256-GCM vault, rate limiter, event bus)
+│       ├── src/
+│       │   ├── auth.ts                     # extractGatewayContext, requireAuth, requireRole
+│       │   ├── crypto.ts                   # AES-256-GCM encryptToken / decryptToken
+│       │   ├── errors.ts                   # AppError & centralized errorHandler
+│       │   ├── events.ts                   # Domain event publisher (social.linked, click.logged, commission.confirmed, payout.*)
+│       │   └── rateLimit.ts                # SlidingRateLimiter & HTTP rate limit middleware
+│       └── tests/shared.test.ts
+├── services/
+│   ├── identity-service/                   # Port 4001 | DB schema: identity
+│   │   ├── prisma/schema.prisma            # User, SocialToken (YouTube/Instagram encrypted vault)
+│   │   └── src/
+│   │       ├── index.ts                    # Auth register/me, creator profile, admin creators
+│   │       └── routes/social.routes.ts     # 9.1-9.3 YouTube OAuth, token refresh, video list
+│   ├── catalog-service/                    # Port 4002 | DB schema: catalog
+│   │   ├── prisma/schema.prisma            # Brand, Product, CommissionRule, AffiliateLink (platform, videoId, couponCode)
+│   │   └── src/index.ts                    # Brand onboarding, products, rules, catalog, short links
+│   ├── tracking-service/                   # Port 4003 | DB schema: tracking
+│   │   ├── prisma/schema.prisma            # ClickLog (isBot, isDuplicate), AutoDmConfig, DmLog, YoutubeAutoReplyConfig, ReplyLog
+│   │   ├── src/services/automation.service.ts # Bot detection, Meta Graph API, whole-word matcher, rotating replies
+│   │   ├── src/index.ts                    # P4 fast 302 redirect, P5 Meta webhook + dedupe, 9.4 YouTube auto-reply
+│   │   └── tests/tracking.test.ts
+│   ├── finance-service/                    # Port 4004 | DB schema: finance
+│   │   ├── prisma/schema.prisma            # Transaction (matchConfidence), CommissionLedger (immutable), Payout
+│   │   ├── src/utils/ledger.ts             # Commission math & net ledger summarizer
+│   │   ├── src/index.ts                    # P6 waterfall matching, P7 negative reversal ledger, P8 payouts, brand reports
+│   │   └── tests/finance.test.ts
+│   └── engagement-service/                 # Port 4005 | DB schema: engagement
+│       ├── prisma/schema.prisma            # Notification, SupportTicket
+│       └── src/index.ts                    # Event subscriber, Creator/Brand analytics, Admin overview, Notifications & Support
 └── apps/
-    ├── api/                                # Node.js + Express + Prisma + Firebase Admin API
-    │   ├── .env.example                    # API environment variable template
-    │   ├── package.json                    # API dependencies & scripts
-    │   ├── tsconfig.json                   # TypeScript config (NodeNext)
-    │   ├── prisma/
-    │   │   └── schema.prisma               # PostgreSQL schema (Users, Brands, Products, Links, Clicks, Tx, Commissions, Payouts, AutoDM, Notifications)
-    │   └── src/
-    │       ├── index.ts                    # HTTP server entrypoint
-    │       ├── app.ts                      # Express app setup (helmet, cors, morgan, routes, errorHandler)
-    │       ├── config/
-    │       │   ├── env.ts                  # Zod-validated environment configuration
-    │       │   ├── prisma.ts               # Singleton PrismaClient instance
-    │       │   └── firebase.ts             # Firebase Admin SDK initializer
-    │       ├── middleware/
-    │       │   ├── auth.ts                 # Firebase token / dev-header verification & requireRole RBAC guard
-    │       │   └── errorHandler.ts         # AppError class & centralized Express error middleware
-    │       ├── routes/
-    │       │   ├── health.routes.ts        # GET /api/health (service + DB connectivity check)
-    │       │   ├── auth.routes.ts          # POST /api/auth/register & GET /api/auth/me
-    │       │   ├── brand.routes.ts         # Brand profile, product CRUD/import, commission rules, analytics
-    │       │   ├── admin.routes.ts         # Admin brand verification, product & rule approvals
-    │       │   ├── creator.routes.ts       # Creator profile, approved catalog, affiliate links, analytics
-    │       │   ├── automation.routes.ts    # Creator Auto DM CRUD, media fetch, and comment simulator
-    │       │   ├── webhook.routes.ts       # Meta Graph API webhook verification & comment event receiver
-    │       │   ├── support.routes.ts       # Notifications & support tickets APIs
-    │       │   └── tracking.routes.ts      # Public GET /r/:shortCode click logger & 302 redirect
-    │       ├── services/
-    │       │   └── metaGraph.service.ts    # Meta Graph API client, signature check, keyword match & DM dispatch
-    │       ├── utils/
-    │       │   ├── analytics.ts            # Shared daily click bucketing & timeframe helpers
-    │       │   ├── commission.ts           # Commission calculation & product rule lookup helpers
-    │       │   └── finance.ts              # Creator earnings ledger & available balance calculator
-    │       └── ../tests/
-    │           └── core.test.ts            # Unit tests for commissions, analytics, and Auto DM helpers
-    └── web/                                # Next.js (App Router) + Tailwind CSS + Firebase Web SDK
-        ├── .env.example                    # Frontend environment variable template
-        ├── next.config.ts                  # Next.js configuration
-        ├── package.json                    # Frontend dependencies & scripts
-        ├── postcss.config.mjs              # PostCSS config for Tailwind
-        ├── tailwind.config.ts              # Tailwind CSS configuration
-        ├── tsconfig.json                   # TypeScript config (bundler)
+    ├── gateway/                            # Port 4000 | API Gateway / BFF
+    │   └── src/index.ts                    # Firebase/Dev JWT check, rate limiting, REST & /r/:shortCode routing
+    └── web/                                # Port 3000 | Next.js (App Router) + Tailwind CSS + Firebase Web SDK
         └── src/
-            ├── context/
-            │   └── AuthContext.tsx         # Role-aware auth state (Firebase + local dev session fallback)
-            ├── lib/
-            │   ├── api.ts                  # Typed fetch client for Express API
-            │   ├── admin.ts                # Admin types & navigation config
-            │   ├── brand.ts                # Brand types, nav config, and status badge helpers
-            │   ├── creator.ts              # Creator types, nav config, and tracking URL helper
-            │   └── firebase.ts             # Firebase Web SDK & GoogleAuthProvider setup
-            ├── components/
-            │   ├── AppShell.tsx            # Shared sidebar/topbar layout for Creator, Brand, Admin
-            │   ├── ClickChart.tsx          # Shared daily click trend bar visualization
-            │   └── NotificationsAndSupport.tsx # Shared notifications & support ticket view
-            └── app/
-                ├── globals.css             # Global Tailwind styles
-                ├── layout.tsx              # Root layout wrapping AuthProvider
-                ├── page.tsx                # Portal & role selection landing page
-                ├── login/
-                │   └── page.tsx            # Role-specific login/onboarding page
-                ├── creator/
-                │   ├── page.tsx            # Creator App dashboard
-                │   ├── profile/
-                │   │   └── page.tsx        # Creator profile & Instagram/YouTube connections
-                │   ├── catalog/
-                │   │   └── page.tsx        # Approved product discovery & link generator
-                │   ├── links/
-                │   │   └── page.tsx        # Affiliate links manager (copy, pause, delete)
-                │   ├── automations/
-                │   │   └── page.tsx        # Auto DM & comment reply studio + simulator
-                │   ├── analytics/
-                │   │   └── page.tsx        # Creator click & referrer analytics
-                │   ├── earnings/
-                │   │   └── page.tsx        # Creator earnings ledger, payout requests & CSV statements
-                │   └── support/
-                │       └── page.tsx        # Creator notifications & support tickets
-                ├── brand/
-                │   ├── page.tsx            # Brand Web App dashboard
-                │   ├── verification/
-                │   │   └── page.tsx        # Brand onboarding & verification form
-                │   ├── products/
-                │   │   └── page.tsx        # Product catalog CRUD & bulk JSON import
-                │   ├── commission-rules/
-                │   │   └── page.tsx        # Commission rule configuration & status
-                │   ├── analytics/
-                │   │   └── page.tsx        # Brand product click analytics
-                │   ├── sales/
-                │   │   └── page.tsx        # Brand sales conversion upload & attribution status
-                │   ├── reports/
-                │   │   └── page.tsx        # Brand sales & commission reports + CSV export
-                │   └── support/
-                │       └── page.tsx        # Brand notifications & support tickets
-                └── admin/
-                    ├── page.tsx            # Admin Panel overview dashboard
-                    ├── brands/
-                    │   └── page.tsx        # Brand verification approvals
-                    ├── catalog/
-                    │   └── page.tsx        # Product & commission rule reviews
-                    ├── creators/
-                    │   └── page.tsx        # Creator management & status toggle
-                    ├── transactions/
-                    │   └── page.tsx        # Transaction reconciliation & commission confirmation
-                    ├── payouts/
-                    │   └── page.tsx        # Admin payout processing & reference tracking
-                    └── support/
-                        └── page.tsx        # Admin notifications & ticket resolution
+            ├── context/AuthContext.tsx     # Role-aware auth state & authenticated API client
+            ├── lib/                        # api.ts, firebase.ts, brand.ts, creator.ts, admin.ts
+            ├── components/                 # AppShell.tsx, ClickChart.tsx, NotificationsAndSupport.tsx
+            └── app/                        # /, /login, /creator/*, /brand/*, /admin/*
 ```
 
 ---
 
-## 2. Architectural Layers
-
-| Layer | Technology | Responsibility | Location |
-| --- | --- | --- | --- |
-| **Routing / Screens** | Next.js App Router | Role entry, login, Creator/Brand/Admin portals | `apps/web/src/app/**` |
-| **UI Components** | React + Tailwind + Lucide | Shared navigation shell and portal widgets | `apps/web/src/components/**` |
-| **State Management** | React Context (`AuthContext`) | Session state, role selection, Firebase/dev auth | `apps/web/src/context/AuthContext.tsx` |
-| **API Client** | Fetch wrapper (`apiFetch`) | Authenticated HTTP requests to Express API | `apps/web/src/lib/api.ts` |
-| **API & Middleware** | Express + Zod + Helmet | REST endpoints, Firebase ID token verification, RBAC | `apps/api/src/routes/**`, `apps/api/src/middleware/**` |
-| **Data Models & DB** | Prisma ORM + PostgreSQL | Relational persistence across all 9+ core data stores | `apps/api/prisma/schema.prisma` |
-| **External Configs** | Firebase Admin & Web SDK | Authentication & push notification foundation | `apps/api/src/config/firebase.ts`, `apps/web/src/lib/firebase.ts` |
-
----
-
-## 3. Data Flow & State Lifecycle
+## 2. Microservices & Data Ownership
 
 ```mermaid
-flowchart LR
-    U["User (Creator / Brand / Admin)"] --> Web["Next.js Web App (apps/web)"]
-    Web -->|"Firebase Sign-In / Dev Session"| AuthCtx["AuthContext"]
-    AuthCtx -->|"Bearer Token or x-dev-uid"| API["Express API (apps/api)"]
-    API -->|"Verify Token"| FB["Firebase Admin SDK"]
-    API -->|"RBAC (requireRole)"| Routes["API Routes"]
-    Routes -->|"Prisma ORM"| PG["PostgreSQL (schema.prisma)"]
+flowchart TB
+    Web["Next.js Web App (:3000)"] --> GW["API Gateway / BFF (:4000)"]
+    GW --> ID["identity-service (:4001)\n[schema: identity]"]
+    GW --> CAT["catalog-service (:4002)\n[schema: catalog]"]
+    GW --> TRK["tracking-service (:4003)\n[schema: tracking]"]
+    GW --> FIN["finance-service (:4004)\n[schema: finance]"]
+    GW --> ENG["engagement-service (:4005)\n[schema: engagement]"]
+    ID -. "events: social.linked / reconnect_needed" .-> ENG
+    TRK -. "events: click.logged" .-> ENG
+    FIN -. "events: commission.confirmed / payout.*" .-> ENG
 ```
 
 ---
 
-## 4. Feature-to-File Fast Lookup Matrix
+## 3. Feature-to-File Fast Lookup Matrix
 
 | Feature / Domain | Primary Files |
 | --- | --- |
-| **Database Schema (All 9 DFD Stores + AutoDM)** | `apps/api/prisma/schema.prisma` |
-| **Environment Config & Validation** | `apps/api/src/config/env.ts`, `apps/api/.env.example`, `apps/web/.env.example` |
-| **Firebase Auth & RBAC Guard** | `apps/api/src/config/firebase.ts`, `apps/api/src/middleware/auth.ts` |
-| **User Registration & Profile Sync** | `apps/api/src/routes/auth.routes.ts` |
-| **Health Check** | `apps/api/src/routes/health.routes.ts` |
-| **Frontend Auth State** | `apps/web/src/context/AuthContext.tsx`, `apps/web/src/lib/firebase.ts` |
-| **Role Selection & Login UI** | `apps/web/src/app/page.tsx`, `apps/web/src/app/login/page.tsx` |
-| **Creator App Shell & Dashboard** | `apps/web/src/app/creator/page.tsx`, `apps/web/src/lib/creator.ts`, `apps/web/src/components/AppShell.tsx` |
-| **Creator Profile & Social Links** | `apps/api/src/routes/creator.routes.ts`, `apps/web/src/app/creator/profile/page.tsx` |
-| **Creator Product Catalog & Links** | `apps/api/src/routes/creator.routes.ts`, `apps/web/src/app/creator/catalog/page.tsx`, `apps/web/src/app/creator/links/page.tsx` |
-| **Tracking Engine & Click Analytics** | `apps/api/src/routes/tracking.routes.ts`, `apps/api/src/utils/analytics.ts`, `apps/web/src/components/ClickChart.tsx`, `apps/web/src/app/creator/analytics/page.tsx`, `apps/web/src/app/brand/analytics/page.tsx` |
-| **Auto DM & Meta Webhook Engine** | `apps/api/src/services/metaGraph.service.ts`, `apps/api/src/routes/automation.routes.ts`, `apps/api/src/routes/webhook.routes.ts`, `apps/web/src/app/creator/automations/page.tsx` |
-| **Brand Web App Shell & Dashboard** | `apps/web/src/app/brand/page.tsx`, `apps/web/src/lib/brand.ts`, `apps/web/src/components/AppShell.tsx` |
-| **Brand Onboarding & Verification** | `apps/api/src/routes/brand.routes.ts`, `apps/web/src/app/brand/verification/page.tsx` |
-| **Brand Products & Bulk Import** | `apps/api/src/routes/brand.routes.ts`, `apps/web/src/app/brand/products/page.tsx` |
-| **Brand Commission Rules** | `apps/api/src/routes/brand.routes.ts`, `apps/web/src/app/brand/commission-rules/page.tsx` |
-| **Admin Brand/Catalog Approvals** | `apps/api/src/routes/admin.routes.ts` |
-| **Admin Panel Shell & Dashboard** | `apps/web/src/app/admin/page.tsx`, `apps/web/src/lib/admin.ts`, `apps/web/src/components/AppShell.tsx` |
-| **Admin Brand, Catalog & Creator Ops** | `apps/api/src/routes/admin.routes.ts`, `apps/web/src/app/admin/brands/page.tsx`, `apps/web/src/app/admin/catalog/page.tsx`, `apps/web/src/app/admin/creators/page.tsx` |
-| **Sales Upload & Commission Reconciliation** | `apps/api/src/utils/commission.ts`, `apps/api/src/routes/brand.routes.ts`, `apps/api/src/routes/admin.routes.ts`, `apps/web/src/app/brand/sales/page.tsx`, `apps/web/src/app/admin/transactions/page.tsx` |
-| **Finance, Payouts & Statements** | `apps/api/src/utils/finance.ts`, `apps/api/src/routes/creator.routes.ts`, `apps/api/src/routes/admin.routes.ts`, `apps/web/src/app/creator/earnings/page.tsx`, `apps/web/src/app/admin/payouts/page.tsx` |
-| **Brand Reports, Notifications & Support** | `apps/api/src/routes/support.routes.ts`, `apps/api/src/routes/brand.routes.ts`, `apps/web/src/components/NotificationsAndSupport.tsx`, `apps/web/src/app/brand/reports/page.tsx`, `apps/web/src/app/*/support/page.tsx` |
-| **Core Unit Tests** | `apps/api/tests/core.test.ts` |
-| **Local PostgreSQL Container** | `docker-compose.yml` |
+| **API Gateway / BFF & Rate Limiting** | `apps/gateway/src/index.ts`, `packages/shared/src/rateLimit.ts` |
+| **Auth, RBAC & YouTube OAuth (9.1–9.2)** | `services/identity-service/src/index.ts`, `services/identity-service/src/routes/social.routes.ts`, `packages/shared/src/crypto.ts` |
+| **Brand Catalog, Rules & Video Links (9.3)** | `services/catalog-service/src/index.ts`, `apps/web/src/app/creator/catalog/page.tsx` |
+| **P4 Fast Redirect, Bot Filter & Dedupe** | `services/tracking-service/src/index.ts`, `services/tracking-service/src/services/automation.service.ts` |
+| **P5 Meta Auto DM & 9.4 YouTube Auto-Reply** | `services/tracking-service/src/index.ts`, `apps/web/src/app/creator/automations/page.tsx` |
+| **P6 Waterfall Match & P7 Immutable Ledger** | `services/finance-service/src/index.ts`, `services/finance-service/src/utils/ledger.ts` |
+| **P8 Payouts & Statements** | `services/finance-service/src/index.ts`, `apps/web/src/app/creator/earnings/page.tsx`, `apps/web/src/app/admin/payouts/page.tsx` |
+| **Analytics, Notifications & Support** | `services/engagement-service/src/index.ts`, `apps/web/src/components/NotificationsAndSupport.tsx` |
