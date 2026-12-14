@@ -12,6 +12,7 @@ import { creatorRouter } from "./routes/creator.routes.js";
 import { trackingRouter } from "./routes/tracking.routes.js";
 import { automationRouter } from "./routes/automation.routes.js";
 import { webhookRouter } from "./routes/webhook.routes.js";
+import { supportRouter } from "./routes/support.routes.js";
 
 export function createApp() {
   const app = express();
@@ -33,6 +34,7 @@ export function createApp() {
   app.use("/api/creator", creatorRouter);
   app.use("/api/creator/automations", automationRouter);
   app.use("/api/webhooks", webhookRouter);
+  app.use("/api/support", supportRouter);
   app.use("/r", trackingRouter);
 
   app.use(errorHandler);

@@ -9,6 +9,7 @@
 ```text
 Influencer.io/
 ├── ARCHITECTURE.md                         # Master architecture & file lookup blueprint
+├── README.md                               # Setup, scripts, and deployment guide
 ├── docker-compose.yml                      # Local PostgreSQL 16 database service
 ├── package.json                            # Root npm workspace & dev/build scripts
 ├── .gitignore                              # Git ignore rules
@@ -37,13 +38,16 @@ Influencer.io/
     │       │   ├── creator.routes.ts       # Creator profile, approved catalog, affiliate links, analytics
     │       │   ├── automation.routes.ts    # Creator Auto DM CRUD, media fetch, and comment simulator
     │       │   ├── webhook.routes.ts       # Meta Graph API webhook verification & comment event receiver
+    │       │   ├── support.routes.ts       # Notifications & support tickets APIs
     │       │   └── tracking.routes.ts      # Public GET /r/:shortCode click logger & 302 redirect
     │       ├── services/
     │       │   └── metaGraph.service.ts    # Meta Graph API client, signature check, keyword match & DM dispatch
-    │       └── utils/
-    │           ├── analytics.ts            # Shared daily click bucketing & timeframe helpers
-    │           ├── commission.ts           # Commission calculation & product rule lookup helpers
-    │           └── finance.ts              # Creator earnings ledger & available balance calculator
+    │       ├── utils/
+    │       │   ├── analytics.ts            # Shared daily click bucketing & timeframe helpers
+    │       │   ├── commission.ts           # Commission calculation & product rule lookup helpers
+    │       │   └── finance.ts              # Creator earnings ledger & available balance calculator
+    │       └── ../tests/
+    │           └── core.test.ts            # Unit tests for commissions, analytics, and Auto DM helpers
     └── web/                                # Next.js (App Router) + Tailwind CSS + Firebase Web SDK
         ├── .env.example                    # Frontend environment variable template
         ├── next.config.ts                  # Next.js configuration
@@ -62,7 +66,8 @@ Influencer.io/
             │   └── firebase.ts             # Firebase Web SDK & GoogleAuthProvider setup
             ├── components/
             │   ├── AppShell.tsx            # Shared sidebar/topbar layout for Creator, Brand, Admin
-            │   └── ClickChart.tsx          # Shared daily click trend bar visualization
+            │   ├── ClickChart.tsx          # Shared daily click trend bar visualization
+            │   └── NotificationsAndSupport.tsx # Shared notifications & support ticket view
             └── app/
                 ├── globals.css             # Global Tailwind styles
                 ├── layout.tsx              # Root layout wrapping AuthProvider
@@ -81,8 +86,10 @@ Influencer.io/
                 │   │   └── page.tsx        # Auto DM & comment reply studio + simulator
                 │   ├── analytics/
                 │   │   └── page.tsx        # Creator click & referrer analytics
-                │   └── earnings/
-                │       └── page.tsx        # Creator earnings ledger, payout requests & CSV statements
+                │   ├── earnings/
+                │   │   └── page.tsx        # Creator earnings ledger, payout requests & CSV statements
+                │   └── support/
+                │       └── page.tsx        # Creator notifications & support tickets
                 ├── brand/
                 │   ├── page.tsx            # Brand Web App dashboard
                 │   ├── verification/
@@ -93,8 +100,12 @@ Influencer.io/
                 │   │   └── page.tsx        # Commission rule configuration & status
                 │   ├── analytics/
                 │   │   └── page.tsx        # Brand product click analytics
-                │   └── sales/
-                │       └── page.tsx        # Brand sales conversion upload & attribution status
+                │   ├── sales/
+                │   │   └── page.tsx        # Brand sales conversion upload & attribution status
+                │   ├── reports/
+                │   │   └── page.tsx        # Brand sales & commission reports + CSV export
+                │   └── support/
+                │       └── page.tsx        # Brand notifications & support tickets
                 └── admin/
                     ├── page.tsx            # Admin Panel overview dashboard
                     ├── brands/
@@ -105,8 +116,10 @@ Influencer.io/
                     │   └── page.tsx        # Creator management & status toggle
                     ├── transactions/
                     │   └── page.tsx        # Transaction reconciliation & commission confirmation
-                    └── payouts/
-                        └── page.tsx        # Admin payout processing & reference tracking
+                    ├── payouts/
+                    │   └── page.tsx        # Admin payout processing & reference tracking
+                    └── support/
+                        └── page.tsx        # Admin notifications & ticket resolution
 ```
 
 ---
@@ -164,4 +177,6 @@ flowchart LR
 | **Admin Brand, Catalog & Creator Ops** | `apps/api/src/routes/admin.routes.ts`, `apps/web/src/app/admin/brands/page.tsx`, `apps/web/src/app/admin/catalog/page.tsx`, `apps/web/src/app/admin/creators/page.tsx` |
 | **Sales Upload & Commission Reconciliation** | `apps/api/src/utils/commission.ts`, `apps/api/src/routes/brand.routes.ts`, `apps/api/src/routes/admin.routes.ts`, `apps/web/src/app/brand/sales/page.tsx`, `apps/web/src/app/admin/transactions/page.tsx` |
 | **Finance, Payouts & Statements** | `apps/api/src/utils/finance.ts`, `apps/api/src/routes/creator.routes.ts`, `apps/api/src/routes/admin.routes.ts`, `apps/web/src/app/creator/earnings/page.tsx`, `apps/web/src/app/admin/payouts/page.tsx` |
+| **Brand Reports, Notifications & Support** | `apps/api/src/routes/support.routes.ts`, `apps/api/src/routes/brand.routes.ts`, `apps/web/src/components/NotificationsAndSupport.tsx`, `apps/web/src/app/brand/reports/page.tsx`, `apps/web/src/app/*/support/page.tsx` |
+| **Core Unit Tests** | `apps/api/tests/core.test.ts` |
 | **Local PostgreSQL Container** | `docker-compose.yml` |

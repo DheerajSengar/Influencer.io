@@ -13,7 +13,8 @@
     "db:generate": "npm --workspace=apps/api run db:generate",
     "db:push": "npm --workspace=apps/api run db:push",
     "db:migrate": "npm --workspace=apps/api run db:migrate",
-    "lint": "npm --workspace=apps/api run lint && npm --workspace=apps/web run lint"
+    "lint": "npm --workspace=apps/api run lint && npm --workspace=apps/web run lint",
+    "test": "npm --workspace=apps/api run test"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

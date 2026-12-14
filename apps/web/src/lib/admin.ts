@@ -5,6 +5,7 @@ export const ADMIN_NAV_ITEMS = [
   { label: "Creators", href: "/admin/creators" },
   { label: "Transactions & Commissions", href: "/admin/transactions" },
   { label: "Payouts", href: "/admin/payouts" },
+  { label: "Notifications & Support", href: "/admin/support" },
 ];
 
 export interface AdminOverview {

@@ -438,3 +438,60 @@ brandRouter.post("/sales/upload", async (req, res, next) => {
     next(error);
   }
 });
+
+brandRouter.get("/reports", async (req, res, next) => {
+  try {
+    const brand = await getBrandByUserId(req.user!.id);
+    const transactions = await prisma.transaction.findMany({
+      where: { brandId: brand.id },
+      include: {
+        affiliateLink: {
+          select: {
+            product: { select: { id: true, title: true } },
+          },
+        },
+        commission: { select: { amount: true, status: true } },
+      },
+      orderBy: { purchasedAt: "desc" },
+    });
+
+    let totalRevenue = 0;
+    let matchedOrders = 0;
+    let estimatedCommissions = 0;
+    let confirmedCommissions = 0;
+    const byProduct = new Map<string, { title: string; orders: number; revenue: number; commissions: number }>();
+
+    for (const tx of transactions) {
+      const amount = Number(tx.orderAmount);
+      totalRevenue += amount;
+      if (tx.status === "MATCHED") matchedOrders += 1;
+      if (tx.commission) {
+        const commAmt = Number(tx.commission.amount);
+        if (tx.commission.status === "ESTIMATED") estimatedCommissions += commAmt;
+        if (tx.commission.status === "CONFIRMED") confirmedCommissions += commAmt;
+      }
+
+      if (tx.affiliateLink?.product) {
+        const p = tx.affiliateLink.product;
+        const curr = byProduct.get(p.id) ?? { title: p.title, orders: 0, revenue: 0, commissions: 0 };
+        curr.orders += 1;
+        curr.revenue += amount;
+        curr.commissions += tx.commission ? Number(tx.commission.amount) : 0;
+        byProduct.set(p.id, curr);
+      }
+    }
+
+    res.json({
+      summary: {
+        totalOrders: transactions.length,
+        matchedOrders,
+        totalRevenue: Math.round(totalRevenue * 100) / 100,
+        estimatedCommissions: Math.round(estimatedCommissions * 100) / 100,
+        confirmedCommissions: Math.round(confirmedCommissions * 100) / 100,
+      },
+      byProduct: Array.from(byProduct.values()).sort((a, b) => b.revenue - a.revenue),
+    });
+  } catch (error) {
+    next(error);
+  }
+});

@@ -71,6 +71,7 @@ export const CREATOR_NAV_ITEMS = [
   { label: "Auto DM & Replies", href: "/creator/automations" },
   { label: "Analytics", href: "/creator/analytics" },
   { label: "Earnings & Payouts", href: "/creator/earnings" },
+  { label: "Notifications & Support", href: "/creator/support" },
 ];
 
 export function getShareableTrackingUrl(shortCode: string): string {

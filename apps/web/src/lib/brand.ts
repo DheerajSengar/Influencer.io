@@ -57,7 +57,8 @@ export const BRAND_NAV_ITEMS = [
   { label: "Commission Rules", href: "/brand/commission-rules" },
   { label: "Analytics", href: "/brand/analytics" },
   { label: "Sales Data Upload", href: "/brand/sales" },
-  { label: "Reports", href: "/brand", badge: "Phase 8" },
+  { label: "Reports", href: "/brand/reports" },
+  { label: "Notifications & Support", href: "/brand/support" },
 ];
 
 export function statusBadgeClass(status: ApprovalStatus): string {
